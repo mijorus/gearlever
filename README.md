@@ -1,5 +1,7 @@
 # Gear Lever
 
+> [!IMPORTANT]  
+Development is suspended for the time being
 
 <p align="center">
   <img width="150" src="data/icons/hicolor/scalable/apps/it.mijorus.gearlever.svg">
