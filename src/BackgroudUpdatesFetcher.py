@@ -43,8 +43,11 @@ class BackgroudUpdatesFetcher():
 
             expire_time = 1000 * 60 * 10
             open_label = _('Open') + ' Gear Lever'
-            result = sandbox_sh(['notify-send', content, f'--action={open_label}', f'--expire-time={expire_time}'])
-            if result == '0':
+            # Use a named action: libnotify >= 0.8.9 numbers unnamed actions from 1
+            # instead of 0, so comparing against '0' never matched (issue #530).
+            # notify-send prints the action name when clicked and nothing on dismiss.
+            result = sandbox_sh(['notify-send', content, f'--action=open={open_label}', f'--expire-time={expire_time}'])
+            if result.strip() in ('open', '0'):
                 sandbox_sh(['gearlever'])
         else:
             logging.warn('No available updates found')
