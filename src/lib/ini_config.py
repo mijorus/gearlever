@@ -30,6 +30,7 @@ class Config:
     @staticmethod
     def write():
         logging.info(f'Writing config to {Config.path}')
+        os.makedirs(os.path.dirname(Config.path), exist_ok=True)
         with open(Config.path, 'w') as f:
             Config.parser.write(f)
 
