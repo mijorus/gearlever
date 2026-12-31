@@ -236,6 +236,11 @@ def extract_terminal_arguments(command):
         if token == 'env':
             i += 1
             continue
+        elif token == 'appimage-run' and not result['executable']:
+            # Wrapper prepended to Exec= on NixOS (see AppImageProvider):
+            # the following token is the actual executable.
+            i += 1
+            continue
         elif '=' in token and not token.startswith('/') and not token.startswith('-'):
             # This is an environment variable
             result['env_vars'].append(token)
