@@ -386,7 +386,7 @@ class AppImageProvider():
             )
 
             jd_desktop_entry.TryExec = dest_appimage_file.get_path()
-            jd_desktop_entry.Exec = shlex.join([dest_appimage_file.get_path(), *exec_arguments])
+            jd_desktop_entry.Exec = shlex.join(self._desktop_exec(dest_appimage_file.get_path(), exec_arguments))
 
             if el.update_logic is AppImageUpdateLogic.KEEP:
                 v_version = self._get_app_version(extracted_appimage, return_hash=True)
@@ -402,7 +402,7 @@ class AppImageProvider():
             for a, action in jd_desktop_entry.Actions.items():
                 a_exec_args = extract_terminal_arguments(action.Exec)
                 action.Icon = desktop_icon
-                action.Exec = shlex.join([dest_appimage_file.get_path(), *a_exec_args['arguments']])
+                action.Exec = shlex.join(self._desktop_exec(dest_appimage_file.get_path(), a_exec_args['arguments']))
 
             if version:
                 jd_desktop_entry.CustomKeys['X-AppImage-Version'] = version
@@ -572,7 +572,7 @@ class AppImageProvider():
 
         exec_command = ''.join([
             env_vars,
-            shlex.quote(tryexec_command),
+            shlex.join(self._desktop_exec(tryexec_command, [])),
             exec_arguments
         ])
 
@@ -622,9 +622,7 @@ class AppImageProvider():
 
     # Private methods
     def _run_filepath(self, el: AppImageListElement):
-        is_nixos = re.search(r"^NAME=NixOS$", get_osinfo(), re.MULTILINE) != None
-
-        if is_nixos:
+        if self._is_nixos():
             self._nixos_checks()
             terminal.host_threaded_sh(['appimage-run', el.file_path], callback=self._check_launch_output, return_stderr=True)
             return
@@ -637,17 +635,30 @@ class AppImageProvider():
         terminal.host_threaded_sh([el.file_path, *exec_args], callback=self._check_launch_output, return_stderr=True)
 
     def _run_from_desktopentry(self, el: AppImageListElement):
-        is_nixos = re.search(r"^NAME=NixOS$", get_osinfo(), re.MULTILINE) != None
-
-        if is_nixos:
+        if self._is_nixos():
             self._nixos_checks()
-            cmd = ['appimage-run', el.desktop_entry.getTryExec()]
+            exec_args = extract_terminal_arguments(el.desktop_entry.getExec())['arguments']
+            exec_args = [i for i in exec_args if i not in self.desktop_exec_codes]
+            terminal.host_threaded_sh(['appimage-run', el.desktop_entry.getTryExec(), *exec_args], callback=self._check_launch_output, return_stderr=True)
             return
 
         cmd = shlex.split(el.desktop_entry.getExec())
         cmd = [i for i in cmd if i not in self.desktop_exec_codes]
 
         terminal.host_threaded_sh(cmd, callback=self._check_launch_output, return_stderr=True)
+
+    @staticmethod
+    def _is_nixos() -> bool:
+        return re.search(r"^NAME=NixOS$", get_osinfo(), re.MULTILINE) is not None
+
+    def _desktop_exec(self, exec_path: str, exec_arguments: list) -> list:
+        # Desktop launchers execute the AppImage directly from Exec=, which
+        # fails on NixOS: AppImages must be started through appimage-run there.
+        # TryExec keeps pointing at the AppImage itself, as list_installed()
+        # uses it to locate the integrated file.
+        if self._is_nixos():
+            return ['appimage-run', exec_path, *exec_arguments]
+        return [exec_path, *exec_arguments]
 
     def _nixos_checks(self):
         try:
